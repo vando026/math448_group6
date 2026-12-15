@@ -4,20 +4,12 @@ from numpy.polynomial import Polynomial
 import numpy as np
 import pandas as pd
 import os
-dpath = "/Users/alain/Library/CloudStorage/Dropbox/Math/IU_East/Courses/Math448_MathModel2/Group_Project/"
-# home = os.getenv("HOME")
-# dpath = "Dropbox/MathMath448_MathModel2"
-
-
 
 """
 Project Statement: We are interested in forecasting the stock price movement for UnitedHealth Group Incorporated(UNH) on Apr 30, 2027. Our initial stock price (base) will be based on the closing price on Apr/01, 2026. Given the inherent uncertainty in the market, we may provide an estimated price range instead of a single value, or you can just forecast whether the stock price is up or down.
 """
 
-end_date = "2026-04-01"
-forecast_date = "2027-04-30"
-
-dat = pd.read_csv(os.path.join(dpath, "unh_daily_raw.csv"), parse_dates=["date"])
+dat = pd.read_csv("unh_daily_raw.csv", parse_dates=["date"])
 dat["date"] = pd.to_datetime(dat["date"], dayfirst=False)
 dat = dat[["date", "close"]].sort_values("date").reset_index(drop=True)
 
