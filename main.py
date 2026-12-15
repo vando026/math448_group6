@@ -1,5 +1,6 @@
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+from matplotlib.collections import LineCollection
 from numpy.polynomial import Polynomial
 import numpy as np
 import pandas as pd
@@ -172,9 +173,9 @@ def simulate_two_stage(n_paths=N_PATHS, steps=HORIZON_STEPS):
     Committing keeps each path a coherent scenario -- "this recovery behaves
     like 2008" -- so the spread BETWEEN episodes survives into the bands.
 
-    Pooling all 11 episodes into one distribution instead would treat 2998
-    daily returns as 2998 independent observations, when there are really only
-    11 independent episodes.  That understates the uncertainty that matters.
+    Pooling every episode into one distribution instead would treat all 2,180
+    daily returns as independent observations, when there are really only 8
+    independent episodes.  That understates the uncertainty that matters.
     """
     which = rng.integers(0, len(F_inv_by_episode), size=n_paths)
     r = np.empty((n_paths, steps))
@@ -253,7 +254,7 @@ fig.suptitle(f"UNH forecast to {forecast_date}:  median ${np.median(_end):.0f}, 
              f"50% ${_q[1]:.0f}-${_q[3]:.0f},  P(up) {100 * np.mean(_end > base_price):.0f}%",
              fontsize=13)
 fig.text(.5, .015,
-         "Each path commits to one of 11 historical 30%-drawdown episodes, then draws daily\n"
+         f"Each path commits to one of {len(episodes)} historical 30%-drawdown episodes, then draws daily\n"
          "moves from it by inverse-CDF sampling. Episodes condition on a drop having happened;\n"
          "i.i.d. sampling discards volatility clustering, so short-horizon bands are too narrow.",
          ha="center", fontsize=8, color=MUTED)
@@ -265,50 +266,73 @@ print("wrote monte_carlo_fan.png")
 
 # ---- Step 5: spaghetti plot of individual simulated paths -----------------
 
-N_SHOW = 1000       # how many individual paths to draw
+N_SHOW = N_PATHS    # how many individual paths to draw (all of them)
 
-# x-axis dates: use the real trading dates where we have them, then continue
-# with business days so the simulated paths line up with the observed series.
+# Ink per pixel scales with the number of overlapping lines, so alpha has to come
+# down by the same factor the path count went up, or 10,000 lines composite into
+# a solid block.  At 1,000 paths alpha=.06 was right; at 10,000 it is ~.006.
+SHOW_ALPHA = .006
+
+# x axis is the TRADING STEP, not the calendar date, with step 0 at the base
+# date.  A calendar axis puts four one-day gaps then a three-day weekend gap,
+# repeating weekly, so the ink from 10,000 overlapping lines pulses with a
+# five-day period and the cloud comes out covered in vertical stripes that look
+# like real structure.  Equal spacing removes it.  Tick labels are still dates.
 obs_dates = obs["date"].to_numpy()
 n_obs = len(obs_dates)
 tail = pd.bdate_range(obs["date"].iloc[-1] + pd.Timedelta(days=1),
                       periods=HORIZON_STEPS - n_obs)
-sim_dates = np.concatenate([obs_dates, tail.to_numpy()])
+sim_dates = np.concatenate([obs_dates, tail.to_numpy()])   # for the tick labels
 
-# Observed 2026 so far, including the months before the base date.
-obs_2026 = dat[(dat["date"] >= "2026-01-01")].reset_index(drop=True)
+# Observed 2026 so far, including the months before the base date.  Those earlier
+# days get negative step numbers so the base date lines up at 0.
+obs_2026 = dat[dat["date"] >= "2026-01-01"].reset_index(drop=True)
+i_base   = int(obs_2026.index[obs_2026["date"] == pd.Timestamp(BASE_DATE)][0])
+obs_x    = np.arange(len(obs_2026)) - i_base
+sim_x    = np.arange(1, HORIZON_STEPS + 1)
 
 show = paths_two[:N_SHOW]
 
 fig, ax = plt.subplots(1, 1, figsize=(14, 7))
-ax.plot(sim_dates, show.T, color="0.55", lw=.5, alpha=.06)
+
+# One LineCollection instead of 10,000 separate Line2D objects.  ax.plot would
+# build an artist per path and take minutes; this draws in about a second.
+_segs = np.stack([np.broadcast_to(sim_x.astype(float), show.shape), show], axis=-1)
+ax.add_collection(LineCollection(_segs, colors="0.55", linewidths=.4,
+                                 alpha=SHOW_ALPHA))
 ax.plot([], [], color="0.55", lw=1, label=f"{N_SHOW:,} simulated paths")
 
-ax.plot(sim_dates, np.median(paths_two, axis=0), color=ORANGE, lw=2.2,
+ax.plot(sim_x, np.median(paths_two, axis=0), color=ORANGE, lw=2.2,
         label="simulated median")
-ax.plot(obs_2026["date"], obs_2026["close"], color="black", lw=2.2,
+ax.plot(obs_x, obs_2026["close"].to_numpy(), color="black", lw=2.2,
         label="observed (actual)")
-ax.axvline(pd.Timestamp(BASE_DATE), color=MUTED, lw=1, ls="--")
+ax.axvline(0, color=MUTED, lw=1, ls="--")
 ax.annotate(f"base {BASE_DATE}\n${base_price:.2f}",
-            xy=(pd.Timestamp(BASE_DATE), base_price), xytext=(12, -46),
+            xy=(0, base_price), xytext=(12, -46),
             textcoords="offset points", fontsize=9, color=MUTED)
 
 ax.set_ylim(0, 1200)
-ax.set_xlim(pd.Timestamp("2026-01-01"), sim_dates[-1])
+ax.set_xlim(obs_x[0], HORIZON_STEPS)
 ax.set_ylabel("UNH close (USD)")
 ax.grid(alpha=.25, lw=.6)
 ax.set_axisbelow(True)
 for sp in ("top", "right"):
     ax.spines[sp].set_visible(False)
-ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
-ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+
+# Label roughly every two months of trading days, in both directions from base.
+_ticks = np.concatenate([np.arange(0, obs_x[0], -42)[::-1][:-1],
+                         np.arange(0, HORIZON_STEPS + 1, 42)])
+ax.set_xticks(_ticks)
+ax.set_xticklabels([
+    (obs_2026["date"].iloc[t + i_base] if t <= 0 else pd.Timestamp(sim_dates[t - 1])
+     ).strftime("%b %Y") for t in _ticks])
 ax.legend(frameon=False, fontsize=10, loc="upper left")
 ax.set_title(f"UNH: {N_SHOW:,} simulated price paths from {BASE_DATE} to {forecast_date}, "
              f"with observed 2026 prices",
              fontsize=13, loc="left")
 fig.text(.5, .01,
-         "Paths are two-stage: each commits to one of 11 historical 30%-drawdown episodes, "
-         "then draws daily moves from that episode by inverse-CDF sampling. "
+         f"Paths are two-stage: each commits to one of {len(episodes)} historical 30%-drawdown "
+         "episodes, then draws daily moves from that episode by inverse-CDF sampling. "
          "Observed data after the base date was held out of the model.",
          ha="center", fontsize=8, color=MUTED)
 fig.autofmt_xdate()
