@@ -258,7 +258,7 @@ fig.text(.5, .015,
          "i.i.d. sampling discards volatility clustering, so short-horizon bands are too narrow.",
          ha="center", fontsize=8, color=MUTED)
 fig.tight_layout(rect=[0, .09, 1, 1])
-fig.savefig(os.path.join(dpath, "monte_carlo_fan.png"), dpi=150)
+fig.savefig("monte_carlo_fan.png", dpi=150)
 plt.close()
 print()
 print("wrote monte_carlo_fan.png")
@@ -313,7 +313,7 @@ fig.text(.5, .01,
          ha="center", fontsize=8, color=MUTED)
 fig.autofmt_xdate()
 fig.tight_layout(rect=[0, .09, 1, 1])
-fig.savefig(os.path.join(dpath, "simulated_paths.png"), dpi=150)
+fig.savefig("simulated_paths.png", dpi=150)
 plt.close()
 print("wrote simulated_paths.png")
 
@@ -351,6 +351,6 @@ for ax in axes:
 
 fig.suptitle(f"UNH daily moves in the {HORIZON_DAYS} days after the {ep0_name} drop",  fontsize=12)
 fig.tight_layout()
-fig.savefig(os.path.join(dpath, f"freqdist_{ep0_name}.png"), dpi=150)
+fig.savefig(f"freqdist_{ep0_name}.png", dpi=150)
 plt.close()
 print(f"wrote freqdist_{ep0_name}.png")
