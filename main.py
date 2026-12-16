@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-
 import plots   # all tables and figures live in plots.py
 
 """
@@ -20,11 +19,6 @@ MIN_PRICE      = 1.00        # Set $ amount for minimum price
 N_BINS = 50          # only for the histogram figure, not for sampling
 N_PATHS = 10_000
 SEED    = 12345
-
-## data ships with the repo
-dat = pd.read_csv("unh_daily_raw.csv", parse_dates=["date"])
-dat["date"] = pd.to_datetime(dat["date"], dayfirst=False)
-dat = dat[["date", "close"]].sort_values("date").reset_index(drop=True)
 
 
 def find_drop_dates(d, threshold=DROP_THRESHOLD, rearm=REARM_LEVEL, cutoff=None):
@@ -107,6 +101,12 @@ def simulate_two_stage(n_paths=N_PATHS, steps=None):
 # ---- Step 1: find each major drop, and take the 394 days that follow it ----
 # Keep only episodes whose full 394-day window closed before the base date --
 # otherwise the window would reach past the point the forecast starts from.
+
+## data ships with the repo
+dat = pd.read_csv("unh_daily_raw.csv", parse_dates=["date"])
+dat["date"] = pd.to_datetime(dat["date"], dayfirst=False)
+dat = dat[["date", "close"]].sort_values("date").reset_index(drop=True)
+
 drop_dates = [
     t for t in find_drop_dates(dat, cutoff=BASE_DATE)
     if t + pd.Timedelta(days=HORIZON_DAYS) <= pd.Timestamp(BASE_DATE)
@@ -128,14 +128,11 @@ base_price = float(dat.loc[dat["date"] == pd.Timestamp(BASE_DATE), "close"].iloc
 # Horizon in TRADING steps: the episodes all span 394 calendar days, so their
 # length is the right count of trading days for the same calendar window.
 HORIZON_STEPS = int(np.median([len(r) for r in ep_returns]))
-
 rng = np.random.default_rng(SEED)
-
 paths_two, which_ep = simulate_two_stage()
 
 
-# ---- Steps 4-6: figures (drawn by plots.py) -------------------------------
-
+# --- plots tables 
 plots.returns_table(episodes, ep_returns)
 
 plots.inverse_cdf_check(episodes[0], ep_returns[0], _draw)
@@ -146,7 +143,6 @@ plots.episode_table(episodes, dropped,
 plots.forecast_table(paths_two, which_ep, episodes, base_price,
     base_date=BASE_DATE, forecast_date=forecast_date,
     horizon_steps=HORIZON_STEPS, n_paths=N_PATHS)
-
 
 # What has actually happened since the base date (not used to build the model).
 obs = dat[dat["date"] > pd.Timestamp(BASE_DATE)].reset_index(drop=True)
